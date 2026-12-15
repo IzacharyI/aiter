@@ -443,6 +443,13 @@ AOT_CACHES = {
         ),
     },
     # gfx950 intranode MegaMoE
+    "mega_moe_gfx942": {
+        "sources": (
+            "kernels/mega_moe_gfx942.py",
+            "kernels/mega_moe_gfx942_ag35.py",
+            "kernels/mega_moe_gfx942_fly35.py",
+        ),
+    },
     "mega_moe_prepare": {
         "sources": (
             "kernels/communication_ops_utils.py",
@@ -590,4 +597,5 @@ WARM_UP_MODULES = {
         "archs": ("gfx950",),
     },
     "unified_attention": {"caches": (), "jit": True, "archs": ("gfx950",)},
+    "mega_moe_gfx942": {"caches": ("mega_moe_gfx942",), "archs": ("gfx942",)},
 }

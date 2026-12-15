@@ -276,6 +276,44 @@ for file in "${sharded_files[@]}"; do
                 _ "$file"
             )
             ;;
+        op_tests/multigpu_tests/test_mega_moe_gfx942.py)
+            {
+                echo "Running MegaMoEGfx942 (Qwen3 / Qwen3.5 / Qwen3-Next EP 8 / 4 / 2, one FlyDSL launch per rank) on 8 GPUs when supported"
+            } | tee -a latest_test.log
+            # EP8: accuracy vs fp32 and the stock route, routing distributions, edge ranks / masked slots, layer
+            # rebinding, binding refusals, streams, epoch wrap, multi-layer CUDA graph and paired timing; then EP4
+            # (GPUs 0-3) and EP2 (GPUs 4-5) side by side with a shorter rebinding run and timing.
+            # Needs 8 gfx942 GPUs with 8 XCDs (MI300X / MI325X) and mori.
+            test_cmd=(
+                timeout 120m
+                bash -c '
+                    set -euo pipefail
+                    test_file=$1
+                    arch=$(python3 -c \
+                        "from aiter.jit.utils.chip_info import get_gfx_runtime; print(get_gfx_runtime())")
+                    ngpu=$(python3 -c "import torch; print(torch.cuda.device_count())")
+                    if [[ "$arch" != "gfx942" || "$ngpu" -lt 8 ]]; then
+                        echo "Skipping $test_file: requires 8 gfx942 GPUs, got $ngpu x $arch"
+                        exit 0
+                    fi
+                    if ! python3 -c "import mori" 2>/dev/null; then
+                        echo "Skipping $test_file: mori is not installed"
+                        exit 0
+                    fi
+                    torchrun --standalone --nproc_per_node=8 "$test_file" --alt-steps 120
+                    short=(--alt-steps 60 --time-bs 64 --time-dists uniform,one_rank)
+                    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master-port 29531 --nproc_per_node=4 \
+                        "$test_file" "${short[@]}" &
+                    ep4=$!
+                    CUDA_VISIBLE_DEVICES=4,5 torchrun --master-port 29541 --nproc_per_node=2 \
+                        "$test_file" "${short[@]}" &
+                    ep2=$!
+                    wait "$ep4"
+                    wait "$ep2"
+                '
+                _ "$file"
+            )
+            ;;
         op_tests/multigpu_tests/test_attention_a2a.py)
             {
                 echo "Running fused A2A at world sizes 2/4/8 with heads 8 and 40"

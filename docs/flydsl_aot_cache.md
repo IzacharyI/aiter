@@ -1079,6 +1079,16 @@ passing: `qkv_front` (4, 1 and 3 entries); `gemm` on the MiniMax-M3 rows
 that select the ring and 4-wave kernels (40 jobs: 5 ring, 9 cat-x ring, 3
 4-wave entries); `conv` on the `qwenimage_vae_gfx1250` table (64 entries).
 
+### 5.10 gfx942: one-launch EP MegaMoE (Qwen3 / Qwen3.5 / Qwen3-Next)
+
+| Cache | Launcher | How |
+|---|---|---|
+| `mega_moe_gfx942` | `build()` of `kernels/mega_moe_gfx942.py` (Qwen3, EP8, <= 128 tokens), `kernels/mega_moe_gfx942_fly35.py` (Qwen3.5 397B, EP8, <= 128 tokens), `kernels/mega_moe_gfx942_ag35.py` (every other configuration) | `aot_factory` on `mega_moe_gfx942._launcher(kernel, build_args)`; every launch argument is a runtime value, so one entry per (geometry, EP size, token capacity 128 / 512, CUs per XCD); `aiter.aot.flydsl.mega_moe_gfx942` replays `precompile` for the six models x EP 2 / 4 / 8 x 128 / 512 tokens on 38-CU-per-XCD parts (36 entries); other CU counts build theirs at the first launch |
+
+Validated on gfx942 (8x MI300X): `python -m aiter.aot.flydsl.mega_moe_gfx942` builds the 36 entries, then
+`--check` and `--check` under `AITER_FLYDSL_AOT_CACHE=verify` pass (36 ok, 0 failed, 0 refused); the multi-GPU test
+`op_tests/multigpu_tests/test_mega_moe_gfx942.py` (EP 8 / 4 / 2, 128 and 512 tokens) then runs on the cached entries.
+
 ## 6. Adopting it for another op
 
 Opt in at the launcher factory, not at the call site:
